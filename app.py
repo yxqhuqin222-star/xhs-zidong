@@ -5,9 +5,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+import browser_sync
+
 ROOT = Path(__file__).resolve().parent
 MEDIA = ROOT / "inspic"
 EXPORT_LOCK = threading.Lock()
+START_LOCK = threading.Lock()
+sync_worker = None
+sync_error = None
+
+
+def start_sync():
+    global sync_worker, sync_error
+    with START_LOCK:
+        if (sync_worker and sync_worker.is_alive()) or browser_sync.job_status().get("running"):
+            raise ValueError("同步已经在运行")
+        sync_error = None
+
+        def work():
+            global sync_error
+            try:
+                browser_sync.run()
+            except (RuntimeError, ValueError, OSError) as exc:
+                sync_error = str(exc)
+
+        sync_worker = threading.Thread(target=work, daemon=True)
+        sync_worker.start()
+
 PORT = 8769
 NODE = shutil.which("node") or "/opt/homebrew/bin/node"
 LOGS = ROOT / "logs"
@@ -48,12 +72,21 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status); self.send_header("Content-Type", "application/json; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
+        if self.headers.get("Host") not in {"127.0.0.1:8769", "localhost:8769"}:
+            return self.send_json({"error": "仅支持本机访问"}, 400)
+        if self.path == "/api/sync":
+            job = browser_sync.job_status()
+            job["running"] = bool(job.get("running") or (sync_worker and sync_worker.is_alive()))
+            if sync_error and not job["running"]:
+                job["message"] = sync_error
+            return self.send_json(job)
         if self.path == "/api/images":
             items=[]
             if MEDIA.exists():
                 for file in sorted(MEDIA.rglob("*")):
                     if file.is_file() and file.suffix.lower() in IMAGE_EXTS and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", file.relative_to(MEDIA).parts[0]):
                         rel=file.relative_to(MEDIA).as_posix(); meta=metadata_for(file)
+                        if not meta.get("url") and re.fullmatch(r"[A-Za-z0-9_-]{5,32}-\d{2}", file.stem): continue
                         items.append({"path":rel,"url":"/media/"+quote(rel),"username":meta.get("username",file.parent.name),"caption":meta.get("caption", ""),"post":meta.get("url", "")})
             self.send_json({"images":items,"date":date.today().isoformat()}); return
         if self.path.startswith("/media/"):
@@ -78,12 +111,20 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("请求大小无效")
             body=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}")
             if self.path == "/api/accounts/refresh":
-                result=run_collector("refresh"); self.send_json({"message":result.stdout.strip(),"error":result.stderr.strip() if result.returncode else ""}, 200 if result.returncode==0 else 400); return
-            if self.path == "/api/login":
-                result=run_collector("status")
+                with browser_sync.exclusive():
+                    result = run_collector("refresh")
                 self.send_json({"message":result.stdout.strip(),"error":result.stderr.strip() if result.returncode else ""}, 200 if result.returncode==0 else 400); return
+            if self.path == "/api/login":
+                return self.send_json({"message": browser_sync.run("status")})
             if self.path == "/api/sync":
-                result=run_collector("sync"); self.send_json({"message":result.stdout.strip(),"error":result.stderr.strip() if result.returncode else ""}, 200 if result.returncode==0 else 400); return
+                job = browser_sync.job_status()
+                start_sync()
+                return self.send_json({"message": "正在重试未完成账号" if job.get("pending") else "同步已启动"}, 202)
+            if self.path == "/api/import":
+                link = body.get("url")
+                if not isinstance(link, str) or len(link) > 2048:
+                    raise ValueError("请输入 Instagram 帖子链接")
+                return self.send_json({"message": browser_sync.run("import", link)})
             if self.path == "/api/draft":
                 paths=body.get("paths",[])
                 if not paths: raise ValueError("请先选择图片")

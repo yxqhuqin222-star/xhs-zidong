@@ -2,9 +2,89 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram 穿搭图片库</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#26251f;background:#f7f6f2;font-synthesis:none}*{box-sizing:border-box}body{margin:0}.shell{max-width:1280px;margin:auto;padding:36px 28px 64px}header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:28px}.eyebrow{font-size:12px;letter-spacing:.1em;color:#918d80;text-transform:uppercase}h1{font-size:30px;letter-spacing:-.04em;margin:8px 0 4px;font-weight:650}.sub{font-size:14px;color:#777468}.actions{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;border:1px solid #dedbd1;background:#fff;border-radius:9px;padding:10px 15px;color:#39372f;cursor:pointer}button.primary{background:#343b33;border-color:#343b33;color:#fff}button:hover{filter:brightness(.96)}button:disabled{opacity:.45;cursor:not-allowed}.note{background:#eeece5;border-radius:10px;padding:12px 15px;font-size:13px;color:#68665d;margin:0 0 20px}.toolbar{display:flex;align-items:center;justify-content:space-between;margin:22px 0 14px;color:#777468;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}.tile{position:relative;background:#e9e7df;border-radius:10px;overflow:hidden;aspect-ratio:4/5;cursor:pointer}.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile input{position:absolute;top:12px;left:12px;width:21px;height:21px;accent-color:#343b33;cursor:pointer}.meta{position:absolute;inset:auto 0 0;padding:36px 12px 11px;color:white;background:linear-gradient(transparent,rgba(0,0,0,.65));font-size:12px}.meta b{display:block;font-size:13px;margin-bottom:4px}.empty{padding:70px 20px;text-align:center;background:#fff;border:1px dashed #dedbd1;border-radius:12px;color:#777468}.panel{display:none;position:fixed;right:24px;bottom:24px;width:min(430px,calc(100vw - 32px));background:#fff;border:1px solid #e4e1d8;border-radius:14px;box-shadow:0 12px 40px #26251f22;padding:18px;z-index:5}.panel.open{display:block}.panel-head{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:12px}.panel textarea{width:100%;height:190px;border:1px solid #dedbd1;border-radius:8px;padding:12px;font:14px/1.7 inherit;resize:vertical;color:#292820}.panel-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.status{font-size:13px;color:#6e6b61}.status.error{color:#a64237}@media(max-width:650px){.shell{padding:24px 16px 50px}header{align-items:flex-start;flex-direction:column}h1{font-size:26px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
-</style></head><body><main class="shell"><header><div><h1>穿搭图片库</h1><div class="sub">浏览 Instagram 新帖，挑选图片整理成小红书草稿</div></div><div class="actions"><button id="login">检查 Instagram 登录</button><button id="refreshFollowing">更新关注列表</button><button class="primary" id="sync">同步关注账号</button></div></header><div class="note">直接复用 Google Chrome 中的 Instagram 登录状态，不打开新登录窗口。关注列表每 30 天自动重读，也可以随时手动更新。首次同步只建立收集起点，之后每天早上 8 点保存新发布的图片帖和轮播图。</div><div id="syncStatus" role="status" class="status"></div><div class="toolbar"><span id="count">正在读取图片…</span><button id="selectAll">选择全部</button></div><section id="grid" class="grid"></section></main><aside class="panel" id="panel"><div class="panel-head"><span>小红书文案草稿</span><button id="close">关闭</button></div><div class="sub" style="margin-bottom:10px">草稿参考原帖说明。请按图片补充穿搭细节。</div><textarea id="caption" aria-label="小红书文案"></textarea><div class="panel-foot"><span class="status" id="status"></span><div style="display:flex;gap:8px"><button id="generate">生成草稿</button><button id="save" class="primary" disabled>保存图片和文案</button></div></div></aside>
+.import-form{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.import-form input{flex:1 1 220px;min-width:0;padding:10px 12px;border:1px solid #dedbd1;border-radius:9px;font:inherit}.actions{align-items:center}.status ul{margin:8px 0;padding-left:21px}</style></head><body><main class="shell"><header><div><h1>穿搭图片库</h1><div class="sub">浏览 Instagram 新帖，挑选图片整理成小红书草稿</div></div><div class="actions"><button id="login">检查 Instagram 登录</button><button id="refreshFollowing">更新关注列表</button><button class="primary" id="sync">同步关注账号</button></div></header><div class="note">同步时请让 Instagram 标签保持登录。可以随时关闭本页面，再回来查看进度或继续未完成的账号。</div><form id="importForm" class="import-form"><input id="postUrl" type="url" required placeholder="粘贴 Instagram 帖子链接" aria-label="Instagram 帖子链接"><button id="importPost">导入图片</button></form><div id="importStatus" role="status" class="status"></div><div id="syncStatus" role="status" class="status"></div><details id="syncFailures" hidden><summary>查看失败账号</summary><ul id="failureList"></ul></details><div class="toolbar"><span id="count">正在读取图片…</span><button id="selectAll">选择全部</button></div><section id="grid" class="grid"></section></main><aside class="panel" id="panel"><div class="panel-head"><span>小红书文案草稿</span><button id="close">关闭</button></div><div class="sub" style="margin-bottom:10px">草稿参考原帖说明。请按图片补充穿搭细节。</div><textarea id="caption" aria-label="小红书文案"></textarea><div class="panel-foot"><span class="status" id="status"></span><div style="display:flex;gap:8px"><button id="generate">生成草稿</button><button id="save" class="primary" disabled>保存图片和文案</button></div></div></aside>
 <script>
 let images=[];const picked=new Set();const $=s=>document.querySelector(s);async function api(url,data){const r=await fetch(url,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'请求失败');return j}function say(t,error=false){$('#status').textContent=t;$('#status').className='status'+(error?' error':'')}
 async function load(){try{const d=await api('/api/images');images=d.images;$('#count').textContent=`${images.length} 张图片 · 已选择 ${picked.size} 张`;const grid=$('#grid');grid.innerHTML='';if(!images.length){grid.innerHTML='<div class="empty">图片库还是空的。先登录 Instagram，再同步关注账号。</div>';return}for(const x of images){const label=document.createElement('label');label.className='tile';const img=document.createElement('img');img.loading='lazy';img.src=x.url;img.alt=x.username+' 的 Instagram 图片';const cb=document.createElement('input');cb.type='checkbox';cb.checked=picked.has(x.path);cb.onchange=()=>{$('#save').disabled=true;cb.checked?picked.add(x.path):picked.delete(x.path);$('#count').textContent=`${images.length} 张图片 · 已选择 ${picked.size} 张`;$('#panel').classList.toggle('open',picked.size>0)};const meta=document.createElement('div');meta.className='meta';const b=document.createElement('b');b.textContent='@'+x.username;meta.append(b,document.createTextNode(x.caption.slice(0,90)));label.append(img,cb,meta);grid.append(label)}}catch(e){$('#count').textContent=e.message}}
-$('#login').onclick=async()=>{try{const d=await api('/api/login',{});$('#syncStatus').textContent=d.message}catch(e){$('#syncStatus').textContent=e.message}};$('#refreshFollowing').onclick=async()=>{$('#refreshFollowing').disabled=true;$('#syncStatus').textContent='正在重新读取关注列表…';try{const d=await api('/api/accounts/refresh',{});$('#syncStatus').textContent=d.message}catch(e){$('#syncStatus').textContent=e.message}finally{$('#refreshFollowing').disabled=false}};$('#sync').onclick=async()=>{$('#sync').disabled=true;$('#syncStatus').textContent='正在同步…';try{const d=await api('/api/sync',{});$('#syncStatus').textContent=d.message||'同步完成';await load()}catch(e){$('#syncStatus').textContent=e.message}finally{$('#sync').disabled=false}};$('#selectAll').onclick=()=>{$('#save').disabled=true;images.forEach(x=>picked.add(x.path));$('#panel').classList.add('open');load()};$('#close').onclick=()=>$('#panel').classList.remove('open');$('#generate').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{say('正在整理文案…');const d=await api('/api/draft',{paths:[...picked]});$('#caption').value=d.draft;$('#save').disabled=false;say('草稿已生成，可编辑后保存。')}catch(e){say(e.message,true)}};$('#save').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{const saved=await api('/api/export',{paths:[...picked],caption:$('#caption').value});say(saved.message);picked.clear();$('#save').disabled=true;await load()}catch(e){say(e.message,true)}};load();
+const syncStatus = $('#syncStatus');
+let syncTimer;
+let wasRunning = false;
+
+async function readSyncStatus() {
+  clearTimeout(syncTimer);
+  try {
+    const job = await api('/api/sync');
+    const remaining = job.pending?.length ?? 0;
+    $('#sync').disabled = job.running;
+    $('#sync').textContent = remaining && !job.running ? '继续同步' : '同步关注账号';
+    if (job.running && job.total) {
+      const current = job.current ? ' · 正在读取 @' + job.current : '';
+      syncStatus.textContent = '已处理 ' + (job.total - remaining) + '/' + job.total +
+        ' 个账号 · 已保存 ' + job.images + ' 张图片' + current;
+    } else if (job.message) {
+      syncStatus.textContent = job.message;
+    }
+    const failures = Object.entries(job.failed ?? {});
+    $('#syncFailures').hidden = !failures.length;
+    $('#failureList').replaceChildren(...failures.map(([account, error]) => {
+      const li = document.createElement('li');
+      li.textContent = '@' + account + ' · ' + error;
+      return li;
+    }));
+    if (wasRunning && !job.running) await load();
+    wasRunning = job.running;
+    syncTimer = setTimeout(readSyncStatus, job.running ? 2500 : 8000);
+  } catch (error) {
+    syncStatus.textContent = error.message;
+    syncTimer = setTimeout(readSyncStatus, 8000);
+  }
+}
+$('#sync').onclick = async () => {
+  $('#sync').disabled = true;
+  try {
+    const result = await api('/api/sync', {});
+    syncStatus.textContent = result.message;
+    wasRunning = true;
+    await readSyncStatus();
+  } catch (error) {
+    syncStatus.textContent = error.message;
+    $('#sync').disabled = false;
+  }
+};
+$('#login').onclick = async () => {
+  try {
+    $('#importStatus').textContent = (await api('/api/login', {})).message;
+  } catch (error) {
+    $('#importStatus').textContent = error.message;
+  }
+};
+$('#refreshFollowing').onclick = async () => {
+  $('#refreshFollowing').disabled = true;
+  $('#importStatus').textContent = '正在读取关注列表…';
+  try {
+    $('#importStatus').textContent = (await api('/api/accounts/refresh', {})).message;
+  } catch (error) {
+    $('#importStatus').textContent = error.message;
+  } finally {
+    $('#refreshFollowing').disabled = false;
+  }
+};
+$('#importForm').onsubmit = async event => {
+  event.preventDefault();
+  const field = $('#postUrl');
+  $('#importPost').disabled = true;
+  $('#importStatus').textContent = '正在导入…';
+  try {
+    const result = await api('/api/import', {url: field.value});
+    $('#importStatus').textContent = result.message;
+    field.value = '';
+    await load();
+  } catch (error) {
+    $('#importStatus').textContent = error.message;
+  } finally {
+    $('#importPost').disabled = false;
+  }
+};
+readSyncStatus();
+$('#selectAll').onclick=()=>{$('#save').disabled=true;images.forEach(x=>picked.add(x.path));$('#panel').classList.add('open');load()};$('#close').onclick=()=>$('#panel').classList.remove('open');$('#generate').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{say('正在整理文案…');const d=await api('/api/draft',{paths:[...picked]});$('#caption').value=d.draft;$('#save').disabled=false;say('草稿已生成，可编辑后保存。')}catch(e){say(e.message,true)}};$('#save').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{const saved=await api('/api/export',{paths:[...picked],caption:$('#caption').value});say(saved.message);picked.clear();$('#save').disabled=true;await load()}catch(e){say(e.message,true)}};load();
 </script></body></html>

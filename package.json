@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": {"sync": "node collector.mjs sync", "login": "node collector.mjs login"},
+  "scripts": {"sync": "python3 browser_sync.py sync", "login": "python3 browser_sync.py status"},
   "dependencies": {"playwright": "^1.57.0"}
 }

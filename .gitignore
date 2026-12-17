@@ -36,3 +36,6 @@ accounts.json
 state.json
 logs/
 com.kityhello.inspic.*.plist
+
+.instagram-browser.json
+.instagram-stage-*/
