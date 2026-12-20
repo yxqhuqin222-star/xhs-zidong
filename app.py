@@ -1,6 +1,6 @@
 from __future__ import annotations
 import json, re, shutil, subprocess, threading
-from datetime import date
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -63,7 +63,7 @@ def draft_caption(posts):
     first = re.split(r"\n\s*\n|\s+#", first)[0].strip()
     first = re.sub(r"\s+", " ", first)
     if first and len(first) > 80: first = first[:77].rstrip() + "…"
-    title = "今日穿搭灵感｜简约日常穿搭" if not first else (first[:24] + ("…" if len(first) > 24 else ""))
+    title = "今日穿搭灵感｜简约日常穿搭" if not first else (first[:19] + "…" if len(first) > 20 else first)
     body = "从这组穿搭里找一点日常搭配灵感。" if not first else first
     return f"{title}\n\n{body}\n\n#穿搭分享 #时尚灵感 #日常穿搭"
 
@@ -87,8 +87,52 @@ class Handler(BaseHTTPRequestHandler):
                     if file.is_file() and file.suffix.lower() in IMAGE_EXTS and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", file.relative_to(MEDIA).parts[0]):
                         rel=file.relative_to(MEDIA).as_posix(); meta=metadata_for(file)
                         if not meta.get("url") and re.fullmatch(r"[A-Za-z0-9_-]{5,32}-\d{2}", file.stem): continue
-                        items.append({"path":rel,"url":"/media/"+quote(rel),"username":meta.get("username",file.parent.name),"caption":meta.get("caption", ""),"post":meta.get("url", "")})
+                        items.append({
+                            "path": rel,
+                            "url": "/media/" + quote(rel),
+                            "username": meta.get("username", file.parent.name),
+                            "caption": meta.get("caption", ""),
+                            "post": meta.get("url", ""),
+                            "postedAt": meta.get("postedAt", ""),
+                            "shortcode": meta.get("shortcode", ""),
+                        })
             self.send_json({"images":items,"date":date.today().isoformat()}); return
+        if self.path == "/api/exports":
+            bundles = []
+            if MEDIA.exists():
+                def modified_at(path):
+                    try:
+                        return path.stat().st_mtime
+                    except OSError:
+                        return 0
+
+                notes = sorted(
+                    MEDIA.rglob("小红书文案.txt"),
+                    key=modified_at,
+                    reverse=True,
+                )[:100]
+                for note in notes:
+                    try:
+                        caption = note.read_text(encoding="utf-8")
+                        folder = note.parent.relative_to(MEDIA).as_posix()
+                        photos = [
+                            path for path in sorted(note.parent.iterdir())
+                            if path.is_file() and path.suffix.lower() in IMAGE_EXTS
+                        ]
+                        bundles.append({
+                            "folder": folder,
+                            "title": next((line.strip() for line in caption.splitlines() if line.strip()), note.parent.name),
+                            "caption": caption,
+                            "savedAt": datetime.fromtimestamp(note.stat().st_mtime).isoformat(timespec="minutes"),
+                            "images": [
+                                {"url": "/media/" + quote(path.relative_to(MEDIA).as_posix()), "name": path.name}
+                                for path in photos[:6]
+                            ],
+                            "imageCount": len(photos),
+                        })
+                    except (OSError, ValueError):
+                        continue
+            self.send_json({"exports": bundles}); return
         if self.path.startswith("/media/"):
             try:
                 file=safe_child(MEDIA, unquote(self.path[len("/media/"):]))
@@ -150,8 +194,8 @@ class Handler(BaseHTTPRequestHandler):
                         bundle = folder / f"第{version}组"
                         version += 1
                     bundle.mkdir(exist_ok=True)
-                    for src in sources:
-                        dst = bundle / f"{src.parent.name}-{src.name}"
+                    for position, src in enumerate(sources, 1):
+                        dst = bundle / f"{position:02d}-{src.parent.name}-{src.name}"
                         if not dst.exists():
                             shutil.copy2(src, dst)
                     (bundle / "小红书文案.txt").write_text(caption.strip() + "\n", encoding="utf-8")

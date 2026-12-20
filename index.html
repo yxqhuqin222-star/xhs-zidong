@@ -1,90 +1,728 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram 穿搭图片库</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f3ee">
+<title>穿搭拾集 · 本地灵感库</title>
 <style>
-:root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#26251f;background:#f7f6f2;font-synthesis:none}*{box-sizing:border-box}body{margin:0}.shell{max-width:1280px;margin:auto;padding:36px 28px 64px}header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:28px}.eyebrow{font-size:12px;letter-spacing:.1em;color:#918d80;text-transform:uppercase}h1{font-size:30px;letter-spacing:-.04em;margin:8px 0 4px;font-weight:650}.sub{font-size:14px;color:#777468}.actions{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;border:1px solid #dedbd1;background:#fff;border-radius:9px;padding:10px 15px;color:#39372f;cursor:pointer}button.primary{background:#343b33;border-color:#343b33;color:#fff}button:hover{filter:brightness(.96)}button:disabled{opacity:.45;cursor:not-allowed}.note{background:#eeece5;border-radius:10px;padding:12px 15px;font-size:13px;color:#68665d;margin:0 0 20px}.toolbar{display:flex;align-items:center;justify-content:space-between;margin:22px 0 14px;color:#777468;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}.tile{position:relative;background:#e9e7df;border-radius:10px;overflow:hidden;aspect-ratio:4/5;cursor:pointer}.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile input{position:absolute;top:12px;left:12px;width:21px;height:21px;accent-color:#343b33;cursor:pointer}.meta{position:absolute;inset:auto 0 0;padding:36px 12px 11px;color:white;background:linear-gradient(transparent,rgba(0,0,0,.65));font-size:12px}.meta b{display:block;font-size:13px;margin-bottom:4px}.empty{padding:70px 20px;text-align:center;background:#fff;border:1px dashed #dedbd1;border-radius:12px;color:#777468}.panel{display:none;position:fixed;right:24px;bottom:24px;width:min(430px,calc(100vw - 32px));background:#fff;border:1px solid #e4e1d8;border-radius:14px;box-shadow:0 12px 40px #26251f22;padding:18px;z-index:5}.panel.open{display:block}.panel-head{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:12px}.panel textarea{width:100%;height:190px;border:1px solid #dedbd1;border-radius:8px;padding:12px;font:14px/1.7 inherit;resize:vertical;color:#292820}.panel-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.status{font-size:13px;color:#6e6b61}.status.error{color:#a64237}@media(max-width:650px){.shell{padding:24px 16px 50px}header{align-items:flex-start;flex-direction:column}h1{font-size:26px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
-.import-form{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.import-form input{flex:1 1 220px;min-width:0;padding:10px 12px;border:1px solid #dedbd1;border-radius:9px;font:inherit}.actions{align-items:center}.status ul{margin:8px 0;padding-left:21px}</style></head><body><main class="shell"><header><div><h1>穿搭图片库</h1><div class="sub">浏览 Instagram 新帖，挑选图片整理成小红书草稿</div></div><div class="actions"><button id="login">检查 Instagram 登录</button><button id="refreshFollowing">更新关注列表</button><button class="primary" id="sync">同步关注账号</button></div></header><div class="note">同步时请让 Instagram 标签保持登录。可以随时关闭本页面，再回来查看进度或继续未完成的账号。</div><form id="importForm" class="import-form"><input id="postUrl" type="url" required placeholder="粘贴 Instagram 帖子链接" aria-label="Instagram 帖子链接"><button id="importPost">导入图片</button></form><div id="importStatus" role="status" class="status"></div><div id="syncStatus" role="status" class="status"></div><details id="syncFailures" hidden><summary>查看失败账号</summary><ul id="failureList"></ul></details><div class="toolbar"><span id="count">正在读取图片…</span><button id="selectAll">选择全部</button></div><section id="grid" class="grid"></section></main><aside class="panel" id="panel"><div class="panel-head"><span>小红书文案草稿</span><button id="close">关闭</button></div><div class="sub" style="margin-bottom:10px">草稿参考原帖说明。请按图片补充穿搭细节。</div><textarea id="caption" aria-label="小红书文案"></textarea><div class="panel-foot"><span class="status" id="status"></span><div style="display:flex;gap:8px"><button id="generate">生成草稿</button><button id="save" class="primary" disabled>保存图片和文案</button></div></div></aside>
-<script>
-let images=[];const picked=new Set();const $=s=>document.querySelector(s);async function api(url,data){const r=await fetch(url,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});const j=await r.json();if(!r.ok)throw Error(j.error||'请求失败');return j}function say(t,error=false){$('#status').textContent=t;$('#status').className='status'+(error?' error':'')}
-async function load(){try{const d=await api('/api/images');images=d.images;$('#count').textContent=`${images.length} 张图片 · 已选择 ${picked.size} 张`;const grid=$('#grid');grid.innerHTML='';if(!images.length){grid.innerHTML='<div class="empty">图片库还是空的。先登录 Instagram，再同步关注账号。</div>';return}for(const x of images){const label=document.createElement('label');label.className='tile';const img=document.createElement('img');img.loading='lazy';img.src=x.url;img.alt=x.username+' 的 Instagram 图片';const cb=document.createElement('input');cb.type='checkbox';cb.checked=picked.has(x.path);cb.onchange=()=>{$('#save').disabled=true;cb.checked?picked.add(x.path):picked.delete(x.path);$('#count').textContent=`${images.length} 张图片 · 已选择 ${picked.size} 张`;$('#panel').classList.toggle('open',picked.size>0)};const meta=document.createElement('div');meta.className='meta';const b=document.createElement('b');b.textContent='@'+x.username;meta.append(b,document.createTextNode(x.caption.slice(0,90)));label.append(img,cb,meta);grid.append(label)}}catch(e){$('#count').textContent=e.message}}
-const syncStatus = $('#syncStatus');
-let syncTimer;
-let wasRunning = false;
+:root{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Hiragino Sans GB",sans-serif;color:#20241f;background:#f5f3ee;font-synthesis:none;-webkit-font-smoothing:antialiased;--paper:#f5f3ee;--surface:#fffefa;--ink:#20241f;--muted:#77796f;--line:#e8e5dc;--green:#364d3b;--green-soft:#e9eee6;--red:#a4473e;--shadow:0 12px 36px rgba(39,43,34,.07)}*{box-sizing:border-box}body{margin:0;font-size:14px;line-height:1.5}button,input,textarea,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #567e58;outline-offset:3px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.skip-link{position:fixed;z-index:20;top:8px;left:8px;transform:translateY(-160%);background:#fff;color:#20241f;padding:10px 14px;border-radius:8px}.skip-link:focus{transform:translateY(0)}.app{max-width:1440px;margin:auto;padding:0 52px 56px}.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(32,36,31,.08);gap:22px}.brand{display:flex;align-items:center;gap:11px;min-width:215px;color:inherit;text-decoration:none}.brand-mark{width:35px;height:35px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:#f7f3e8;font-family:Georgia,serif;font-size:20px;font-style:italic;box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}.brand-name{font-size:15px;font-weight:650;letter-spacing:.02em}.brand-sub{font-size:10px;color:#929288;letter-spacing:.16em;text-transform:uppercase;margin-top:1px}.nav{display:flex;align-items:center;gap:8px}.nav-button{border:0;background:transparent;color:#7d7f75;padding:9px 14px;border-radius:999px;font-size:13px;min-height:40px}.nav-button:hover{background:#efeee8}.nav-button.active{background:#e8e9e2;color:var(--green);font-weight:600}.top-right{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);background:rgba(255,254,250,.66);border-radius:999px;color:#4f594f;font-size:12px;min-height:38px}.dot{width:7px;height:7px;border-radius:50%;background:#b3a17d;box-shadow:0 0 0 3px #b3a17d1c;flex:none}.dot.ok{background:#6b9a69;box-shadow:0 0 0 3px #6b9a691c}.dot.error{background:#b65e52;box-shadow:0 0 0 3px #b65e521c}.connection button{border:0;background:none;color:inherit;padding:0;font-size:inherit}.avatar{width:32px;height:32px;border-radius:50%;background:#ded2c2;color:#52493e;display:grid;place-items:center;font-family:Georgia,serif;font-size:13px}.main{padding-top:40px}.welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:30px;margin-bottom:25px}.kicker{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#8b8d82;font-weight:600}.welcome h1{font-size:32px;letter-spacing:-.045em;line-height:1.14;margin:8px 0;font-weight:620;text-wrap:balance}.welcome p{margin:0;color:var(--muted);font-size:14px}.hero-actions{display:flex;gap:10px;padding-bottom:2px}.btn{border:1px solid #dcded5;background:var(--surface);border-radius:9px;padding:10px 15px;color:#454a42;display:inline-flex;gap:8px;align-items:center;justify-content:center;font-size:13px;min-height:42px;transition:background-color .15s,color .15s,transform .15s}.btn:hover{background:#f8f7f1}.btn:active{transform:scale(.97)}.btn.primary{background:var(--green);color:#fffdf6;border-color:var(--green);box-shadow:0 3px 8px #364d3b1c}.btn.primary:hover{background:#2b4030}.btn:disabled{opacity:.52;cursor:not-allowed}.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}.import-form{display:none;gap:9px;align-items:end;padding:14px;margin:-8px 0 22px;background:#eeece5;border-radius:11px}.import-form.open{display:flex}.import-field{display:flex;flex:1;flex-direction:column;gap:5px;min-width:0}.import-field label{font-size:11px;color:#65685f;font-weight:600}.import-field input{height:42px;border:1px solid #dcded5;background:#fffefa;border-radius:8px;padding:0 12px;color:var(--ink);min-width:0}.import-status{min-height:18px;margin:-15px 0 17px;font-size:12px;color:#6f766b}.import-status.error,.status-message.error{color:var(--red)}.statusbar{min-height:62px;border:1px solid #dfe6dc;border-radius:12px;background:linear-gradient(110deg,#eef2eb,#f6f6f0);display:flex;align-items:center;justify-content:space-between;padding:9px 16px;margin-bottom:29px;gap:14px}.status-left{display:flex;align-items:center;gap:11px;min-width:0}.status-icon{width:31px;height:31px;background:#dce7d8;border-radius:9px;display:grid;place-items:center;color:var(--green);flex:none}.status-icon svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}.status-title{font-size:12px;font-weight:620;color:#344638}.status-copy{font-size:11px;color:#777f74;margin-top:1px}.status-right{display:flex;align-items:center;gap:15px;color:#7b8076;font-size:11px;flex:none}.status-right strong{color:#49534a;font-weight:600;font-variant-numeric:tabular-nums}.text-link{border:0;background:none;padding:6px;color:#566e57;font-size:11px;text-decoration:underline;text-underline-offset:3px;min-height:36px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:30px;align-items:start}.gallery{min-width:0}.section-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:15px}.section-head h2{font-size:18px;letter-spacing:-.025em;margin:0;font-weight:630}.section-head p{margin:3px 0 0;color:#8a8b80;font-size:12px}.gallery-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}.filters{display:flex;gap:5px;align-items:center}.filter{border:0;background:none;color:#818379;padding:7px 11px;border-radius:7px;font-size:12px;min-height:36px;white-space:nowrap}.filter.active{background:#e5e7df;color:#3f5643;font-weight:600}.filter:hover{background:#eeeee8}.search-sort{display:flex;align-items:center;gap:8px}.search{width:190px;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fffefa;color:#8b8c83;height:37px}.search svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}.search input{border:0;background:transparent;outline:0;min-width:0;width:100%;color:var(--ink);font-size:11px}.search input:focus-visible{outline:0}.sort{border:0;background:none;color:#73766d;font-size:11px;padding:8px 5px;min-height:36px}.photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 15px}.photo-card{position:relative;min-width:0}.photo{position:relative;overflow:hidden;border-radius:11px;aspect-ratio:.79;background:#e7dfd2;isolation:isolate;box-shadow:0 1px 2px rgba(34,36,30,.04)}.photo:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.09);border-radius:inherit;pointer-events:none;z-index:2}.photo-preview{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:transparent;text-align:start;color:inherit}.photo-preview img{width:100%;height:100%;object-fit:cover;display:block;outline:1px solid rgba(0,0,0,.1);outline-offset:-1px;transition:transform .22s ease}.photo-preview:hover img{transform:scale(1.025)}.photo-label{position:absolute;z-index:1;bottom:0;inset-inline:0;padding:34px 12px 10px;color:white;background:linear-gradient(transparent,rgba(20,23,19,.65));pointer-events:none}.photo-label b{display:block;font-size:11px;line-height:1.35;font-weight:560;text-shadow:0 1px 6px #0005;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.photo-label small{display:block;margin-top:4px;font-size:10px;opacity:.88}.select-image,.favorite-image{position:absolute;z-index:3;top:9px;width:36px;height:36px;border-radius:9px;border:1px solid #ffffffc7;background:#fffefaed;color:#4d584b;display:grid;place-items:center;box-shadow:0 2px 8px #00000015}.select-image{left:9px}.favorite-image{right:9px}.select-image svg,.favorite-image svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.select-image.selected{background:var(--green);border-color:var(--green);color:#fff}.favorite-image.favorited{color:#a15444;background:#fff8f3}.favorite-image.favorited svg{fill:#a15444}.card-meta{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 2px 0}.creator{font-size:11px;color:#55594f;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-date{font-size:10px;color:#999a91;white-space:nowrap}.empty{grid-column:1/-1;padding:56px 20px;text-align:center;background:#fffefa;border:1px dashed #dedbd1;border-radius:12px;color:#777468}.empty strong{display:block;color:#4c5048;font-size:14px;margin-bottom:5px}.empty span{font-size:12px}.draft-panel{position:sticky;top:18px;background:var(--surface);border:1px solid #e7e4da;border-radius:13px;padding:17px;box-shadow:var(--shadow)}.draft-panel[hidden]{display:none}.draft-head{display:flex;justify-content:space-between;align-items:flex-start;gap:9px;margin-bottom:14px}.draft-head h2{font-size:16px;margin:0;font-weight:640;letter-spacing:-.02em}.draft-head p{font-size:11px;color:#8a8c81;margin:3px 0 0}.count-pill{border:1px solid #e0e4da;background:#f3f5ef;color:#546451;padding:4px 8px;border-radius:999px;font-size:10px;white-space:nowrap}.selected-photos{display:flex;gap:7px;overflow:auto;padding:1px 1px 7px;margin-bottom:8px}.selected-thumb{position:relative;border:1px solid transparent;padding:0;background:#f5f3ed;width:49px;height:62px;border-radius:7px;overflow:hidden;flex:none}.selected-thumb img{width:100%;height:100%;object-fit:cover;display:block}.selected-thumb[aria-pressed="true"]{border:2px solid var(--green)}.selected-thumb .cover-mark{position:absolute;left:2px;right:2px;bottom:2px;border-radius:3px;background:#26372be0;color:white;font-size:8px;line-height:14px;text-align:center}.cover-copy{font-size:10px;color:#85867d;margin:0 0 13px}.field{margin-top:12px}.field-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.field-head label{font-size:11px;color:#676b61;font-weight:600}.field-head span{font-size:10px;color:#a1a198;font-variant-numeric:tabular-nums}.inputbox{width:100%;border:1px solid #e7e4db;border-radius:8px;background:#fffefa;padding:9px 10px;color:#343830;font-size:12px;line-height:1.55}.inputbox.title{font-weight:600}.inputbox.body{height:94px;resize:vertical;display:block}.inputbox::placeholder{color:#aaa99f;font-weight:400}.tag-list{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tag{border:1px solid #e6e3d9;border-radius:999px;padding:4px 7px;background:#f8f6f0;color:#686b62;font-size:10px;display:inline-flex;gap:5px;align-items:center}.remove-tag{border:0;background:transparent;color:#87887e;padding:0;line-height:1;font-size:13px}.tag-entry{width:83px;border:1px dashed #d9d8ce;border-radius:999px;padding:4px 8px;background:transparent;color:#73766d;font-size:10px;min-height:27px}.draft-actions{display:flex;gap:8px;margin-top:16px}.draft-actions .btn{flex:1;padding:9px 8px;font-size:11px;min-height:40px}.draft-note{margin:10px 1px 0;color:#94958c;font-size:10px;line-height:1.45}.view-panel[hidden]{display:none}.subpage{min-height:300px}.subpage-head{margin-bottom:17px}.subpage-head h2{font-size:20px;margin:0;font-weight:640}.subpage-head p{font-size:12px;color:#7b7d73;margin:4px 0 0}.export-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}.export-card{background:#fffefa;border:1px solid var(--line);border-radius:12px;padding:13px}.export-photos{display:flex;gap:6px;margin-bottom:11px}.export-photos img{width:54px;height:67px;object-fit:cover;border-radius:6px;background:#e9e6de}.export-title{font-size:13px;font-weight:600;line-height:1.4;margin:0 0 4px}.export-meta{font-size:10px;color:#898b80}.export-caption{font-size:11px;color:#707269;line-height:1.55;white-space:pre-wrap;margin:9px 0;max-height:84px;overflow:hidden}.export-actions{display:flex;gap:8px;margin-top:9px}.export-actions .btn{min-height:36px;padding:7px 10px;font-size:11px}.sync-card{background:#fffefa;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:13px}.sync-card h3{font-size:14px;margin:0 0 7px}.sync-summary{font-size:12px;color:#62665d;margin:0 0 13px}.sync-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sync-stat{padding:12px;background:#f6f4ee;border-radius:9px}.sync-stat span{display:block;font-size:10px;color:#898b80}.sync-stat strong{display:block;font-size:15px;color:#364d3b;margin-top:3px;font-variant-numeric:tabular-nums}.failure-list{margin:12px 0 0;padding-left:19px;color:#9d483e;font-size:12px}.status-message{min-height:20px;margin-top:11px;font-size:12px;color:#687163}.post-dialog{width:min(760px,calc(100vw - 32px));max-height:min(88vh,900px);padding:0;border:1px solid #e4e1d8;border-radius:14px;background:#fffefa;color:var(--ink);box-shadow:0 20px 70px #171a152e}.post-dialog::backdrop{background:#171a1575}.dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 17px;border-bottom:1px solid var(--line)}.dialog-head h2{font-size:14px;margin:0}.dialog-close{width:40px;height:40px;border:1px solid var(--line);background:#fff;border-radius:8px;color:#4d5149}.dialog-body{padding:16px;overflow:auto;max-height:calc(88vh - 68px)}.dialog-main-image{width:100%;max-height:55vh;object-fit:contain;background:#f2f0ea;border-radius:9px;display:block}.dialog-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:11px 0 13px}.dialog-tools p{margin:0;font-size:11px;color:#77796f}.dialog-thumbs{display:flex;gap:8px;overflow:auto;padding:2px}.dialog-thumb{position:relative;width:76px;height:92px;padding:0;border:2px solid transparent;background:#f1eee7;border-radius:7px;overflow:hidden;flex:none}.dialog-thumb img{width:100%;height:100%;object-fit:cover}.dialog-thumb[aria-pressed="true"]{border-color:var(--green)}.dialog-thumb .selected-mark{position:absolute;right:4px;top:4px;background:var(--green);color:white;border-radius:50%;width:18px;height:18px;font-size:12px;line-height:18px}.mobile-dock{display:none}.reduced-motion *{scroll-behavior:auto}
+@media(max-width:1100px){.app{padding-inline:30px}.workspace{grid-template-columns:minmax(0,1fr) 310px;gap:20px}.photo-grid{gap:13px 11px}.brand{min-width:175px}}
+@media(max-width:820px){.app{padding-inline:22px}.workspace{grid-template-columns:1fr}.draft-panel{position:relative;top:auto}.photo-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.welcome h1{font-size:29px}.nav-button{padding-inline:10px}.status-right{gap:9px}}
+@media(max-width:560px){body{font-size:14px}.app{padding:0 16px 94px}.topbar{height:62px;gap:8px}.brand{min-width:0;gap:8px}.brand-mark{width:31px;height:31px}.brand-name{font-size:13px}.brand-sub{font-size:9px}.nav{display:none}.top-right{gap:7px}.connection{padding:6px 9px;font-size:10px;min-height:34px}.connection .handle{display:none}.avatar{width:29px;height:29px}.main{padding-top:27px}.welcome{display:block;margin-bottom:19px}.kicker{font-size:9px}.welcome h1{font-size:25px;max-width:320px;margin-top:7px}.welcome p{font-size:12px;max-width:300px}.hero-actions{margin-top:15px;gap:8px}.hero-actions .btn{flex:1;padding:9px 7px;font-size:11px;min-height:42px}.import-form{flex-wrap:wrap;padding:11px;gap:7px}.import-form .btn{flex:1}.statusbar{min-height:57px;padding:9px 10px;margin-bottom:23px}.status-copy{font-size:10px}.status-right{display:none}.section-head{margin-bottom:12px}.section-head h2{font-size:16px}.section-head p{font-size:10px}.gallery-tools{display:block;margin-bottom:12px}.filters{overflow:auto;white-space:nowrap;margin:0 -3px 8px}.filter{font-size:11px;padding:5px 9px;min-height:34px}.search-sort{justify-content:space-between}.search{width:min(68%,240px);height:39px}.search input{font-size:16px}.sort{font-size:10px}.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}.photo{border-radius:9px}.select-image,.favorite-image{top:7px;width:38px;height:38px}.select-image{left:7px}.favorite-image{right:7px}.photo-label{padding:27px 9px 8px}.photo-label b{font-size:10px}.photo-label small{font-size:9px}.card-meta{padding:7px 1px 0}.creator{font-size:10px}.card-date{font-size:9px}.draft-panel{display:none}.draft-panel[hidden]{display:none}.mobile-dock{position:fixed;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;bottom:0;left:0;right:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(255,254,250,.97);border-top:1px solid #e7e4db;box-shadow:0 -7px 20px #272b2110}.dock-copy strong{font-size:12px;display:block}.dock-copy span{font-size:10px;color:#888a80}.mobile-dock .btn{padding:8px 13px;font-size:11px;min-height:40px}.export-grid{grid-template-columns:1fr}.sync-stats{gap:6px}.sync-stat{padding:10px 8px}.sync-stat strong{font-size:14px}.subpage-head h2{font-size:18px}.post-dialog{width:calc(100vw - 20px);max-height:90vh}.dialog-body{padding:11px}.dialog-main-image{max-height:48vh}.dialog-thumb{width:66px;height:82px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
+[hidden]{display:none!important}.search:focus-within{outline:2px solid #567e58;outline-offset:3px}.close-mobile{display:none}.saved-label{font-size:10px;color:#72806e;align-self:center}.draft-panel.mobile-open{display:block;position:fixed;z-index:8;left:8px;right:8px;bottom:8px;top:auto;max-height:86dvh;overflow:auto;padding:15px;box-shadow:0 16px 50px #171a1540}.mobile-open .close-mobile{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fffefa;color:#4d5149;border-radius:8px;padding:6px 10px;min-height:36px;font-size:11px}.body-draft-open{overflow:hidden}.body-draft-open .mobile-dock{display:none}
+@media(max-width:560px){.topbar{height:auto;min-height:62px;flex-wrap:wrap;padding:8px 0 6px}.brand{order:1}.top-right{order:2;margin-left:auto}.nav{display:flex;order:3;flex-basis:100%;width:100%;overflow-x:auto;margin:4px -4px -3px;padding:0 2px;gap:3px}.nav-button{font-size:11px;min-height:34px;padding:6px 10px}.draft-panel{display:none}.draft-panel.mobile-open{display:block}.close-mobile{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fffefa;color:#4d5149;border-radius:8px;padding:6px 10px;min-height:36px;font-size:11px}.body-draft-open .mobile-dock{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="#library" aria-label="穿搭拾集首页">
+      <span class="brand-mark" aria-hidden="true">m</span>
+      <span><span class="brand-name">穿搭拾集</span><span class="brand-sub" style="display:block">WARDROBE NOTES</span></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <button class="nav-button active" type="button" data-view="library" aria-pressed="true">灵感库</button>
+      <button class="nav-button" type="button" data-view="exports" aria-pressed="false">草稿夹 <span id="exportCount"></span></button>
+      <button class="nav-button" type="button" data-view="sync" aria-pressed="false">同步记录</button>
+    </nav>
+    <div class="top-right">
+      <div class="connection"><i id="connectionDot" class="dot" aria-hidden="true"></i><button id="login" type="button">检查 Instagram 登录</button><span class="handle" id="connectionAccount"></span></div>
+      <div class="avatar" aria-hidden="true">K</div>
+    </div>
+  </header>
+
+  <main class="main" id="main">
+    <section class="welcome" aria-labelledby="pageTitle">
+      <div><div class="kicker">Your private style archive</div><h1 id="pageTitle">把喜欢的穿搭，整理成自己的灵感库。</h1><p>浏览新帖，挑出喜欢的图片，再整理成小红书草稿。</p></div>
+      <div class="hero-actions">
+        <button class="btn" id="showImport" type="button" aria-expanded="false" aria-controls="importForm"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>粘贴帖子链接</button>
+        <button class="btn primary" id="sync" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.8-2L20 9M4 15l2.5 2A7 7 0 0 0 18.3 15"/></svg><span id="syncLabel">同步关注账号</span></button>
+      </div>
+    </section>
+
+    <form id="importForm" class="import-form">
+      <div class="import-field"><label for="postUrl">Instagram 图片帖或 Reel 链接</label><input id="postUrl" name="postUrl" type="url" required maxlength="2048" placeholder="https://www.instagram.com/p/..." autocomplete="url"></div>
+      <button class="btn primary" id="importPost" type="submit">导入图片</button><button class="btn" id="hideImport" type="button">收起</button>
+    </form>
+    <div id="importStatus" class="import-status" role="status" aria-live="polite"></div>
+
+    <section class="statusbar" aria-label="同步状态摘要">
+      <div class="status-left"><div class="status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></div><div><div class="status-title" id="statusTitle">同步状态</div><div class="status-copy" id="statusCopy">正在读取本地图片和最近的同步状态…</div></div></div>
+      <div class="status-right"><span>本地图片 <strong id="imageCount">—</strong></span><span>待重试 <strong id="pendingCount">—</strong></span><button class="text-link" id="refreshFollowing" type="button">更新关注列表</button></div>
+    </section>
+
+    <div class="workspace">
+      <section id="libraryView" class="view-panel" aria-labelledby="libraryHeading">
+        <div class="gallery">
+          <div class="section-head"><div><h2 id="libraryHeading">最近收集</h2><p>从关注账号的新帖里，挑选想留下的搭配</p></div></div>
+          <div class="gallery-tools">
+            <div class="filters" role="group" aria-label="图片筛选">
+              <button class="filter active" type="button" data-filter="all" aria-pressed="true">全部灵感 <span id="allCount">0</span></button>
+              <button class="filter" type="button" data-filter="selected" aria-pressed="false">已选中 <span id="selectedCount">0</span></button>
+              <button class="filter" type="button" data-filter="favorites" aria-pressed="false">收藏 <span id="favoriteCount">0</span></button>
+            </div>
+            <div class="search-sort"><label class="search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><span class="sr-only">搜索账号或文案</span><input id="search" type="search" placeholder="搜索账号或文案"></label><label class="sr-only" for="sort">排序方式</label><select class="sort" id="sort"><option value="newest">最新优先</option><option value="oldest">最早优先</option></select></div>
+          </div>
+          <div id="grid" class="photo-grid" aria-live="polite"></div>
+          <p id="libraryMessage" class="status-message" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="exportsView" class="view-panel subpage" aria-labelledby="exportsHeading" hidden>
+        <div class="subpage-head"><h2 id="exportsHeading">已保存的草稿包</h2><p>每份素材包都保存在本机图片库的日期文件夹中。</p></div>
+        <div id="exportGrid" class="export-grid"></div>
+      </section>
+
+      <section id="syncView" class="view-panel subpage" aria-labelledby="syncHeading" hidden>
+        <div class="subpage-head"><h2 id="syncHeading">同步记录</h2><p>查看最近一次关注账号同步的结果和待重试账号。</p></div>
+        <div class="sync-card"><h3 id="syncRecordTitle">最近一次同步</h3><p id="syncSummary" class="sync-summary">正在读取同步状态…</p><div class="sync-stats"><div class="sync-stat"><span>处理账号</span><strong id="syncAccounts">—</strong></div><div class="sync-stat"><span>保存图片</span><strong id="syncImages">—</strong></div><div class="sync-stat"><span>待重试</span><strong id="syncPending">—</strong></div></div><ul id="failureList" class="failure-list" hidden></ul><div id="syncMessage" class="status-message" role="status" aria-live="polite"></div></div>
+        <div style="display:flex;gap:9px;flex-wrap:wrap"><button class="btn primary" id="syncAgain" type="button">继续同步</button><button class="btn" id="refreshFollowingPage" type="button">更新关注列表</button></div>
+      </section>
+
+      <aside class="draft-panel" id="draftPanel" aria-labelledby="draftHeading" hidden>
+        <div class="draft-head"><div><h2 id="draftHeading">整理成小红书草稿</h2><p>文案和选图都可以继续编辑</p></div><span class="count-pill" id="draftCount">已选 0 张</span><button class="close-mobile" id="closeDraftMobile" type="button">收起</button></div>
+        <div class="selected-photos" id="selectedPhotos" aria-label="已选图片，点击可设为封面"></div>
+        <p class="cover-copy" id="coverHint">点击缩略图可以设置封面。</p>
+        <div class="field"><div class="field-head"><label for="draftTitle">标题</label><span id="titleCount">0 / 20</span></div><input class="inputbox title" id="draftTitle" maxlength="20" placeholder="生成草稿后可编辑标题"></div>
+        <div class="field"><div class="field-head"><label for="draftBody">正文</label><span id="bodyCount">0 字</span></div><textarea class="inputbox body" id="draftBody" placeholder="写下这组穿搭的灵感和细节"></textarea></div>
+        <div class="field"><div class="field-head"><label id="tagLabel">话题标签</label><span id="tagCount">0 个</span></div><div class="tag-list" id="tagList" aria-labelledby="tagLabel"></div></div>
+        <div class="draft-actions"><button class="btn" id="generate" type="button">生成草稿</button><button class="btn" id="copyCaption" type="button" disabled>复制文案</button><button class="btn primary" id="save" type="button" disabled>保存素材包</button></div>
+        <p class="draft-note">草稿只保存在本机。发布前请核对图片来源和文案内容。</p>
+        <p class="status-message" id="draftStatus" role="status" aria-live="polite"></p>
+      </aside>
+    </div>
+  </main>
+</div>
+<div class="mobile-dock" id="mobileDock" hidden><div class="dock-copy"><strong id="dockCount">已选 0 张图片</strong><span>封面和文案可在下一步编辑</span></div><button class="btn primary" id="openDraftMobile" type="button">整理草稿 →</button></div>
+<dialog id="postDialog" class="post-dialog" aria-labelledby="dialogTitle"><div class="dialog-head"><h2 id="dialogTitle">图片预览</h2><button class="dialog-close" id="closeDialog" type="button" aria-label="关闭图片预览">关闭</button></div><div class="dialog-body"><img id="dialogMainImage" class="dialog-main-image" alt=""><div class="dialog-tools"><p id="dialogCaption"></p><a id="dialogPostLink" href="#" target="_blank" rel="noopener noreferrer">查看 Instagram 原帖 ↗</a></div><div class="dialog-thumbs" id="dialogThumbs" aria-label="帖子图片"></div></div></dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const state = {images: [], selected: [], favorites: new Set(), filter: 'all', view: 'library', job: {}, exports: [], cover: null, draftReady: false};
+const storageKey = 'wardrobe-notes-favorites-v1';
+try { state.favorites = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]')); } catch { state.favorites = new Set(); }
+let syncTimer = 0;
+let wasRunning = false;
+let activeDialogItems = [];
+let dialogTrigger = null;
+function safeText(value) { return typeof value === 'string' ? value : ''; }
+async function api(url, data) {
+  const response = await fetch(url, {method: data === undefined ? 'GET' : 'POST', headers: data === undefined ? {} : {'Content-Type': 'application/json'}, body: data === undefined ? undefined : JSON.stringify(data)});
+  let result = {};
+  try { result = await response.json(); } catch { throw Error('本地服务返回了无法识别的结果'); }
+  if (!response.ok) throw Error(result.error || '请求失败');
+  return result;
+}
+function announce(element, message, error = false) {
+  element.textContent = message || '';
+  element.classList.toggle('error', Boolean(error));
+}
+function displayDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}).format(date);
+}
+function postText(item) {
+  const caption = safeText(item.caption).replace(/https?:\/\/\S+/g, '').trim().replace(/\s+/g, ' ');
+  return caption || safeText(item.username);
+}
+function sortedImages() {
+  const items = [...state.images];
+  const direction = $('#sort').value === 'oldest' ? 1 : -1;
+  items.sort((a, b) => {
+    const left = Date.parse(a.postedAt || '') || 0;
+    const right = Date.parse(b.postedAt || '') || 0;
+    return direction * (left - right) || safeText(a.path).localeCompare(safeText(b.path));
+  });
+  return items;
+}
+function visibleImages() {
+  const needle = $('#search').value.trim().toLocaleLowerCase();
+  return sortedImages().filter(item => {
+    if (state.filter === 'selected' && !state.selected.includes(item.path)) return false;
+    if (state.filter === 'favorites' && !state.favorites.has(item.path)) return false;
+    if (!needle) return true;
+    return [item.username, item.caption, item.shortcode].some(value => safeText(value).toLocaleLowerCase().includes(needle));
+  });
+}
+function createIcon(path, fill = false) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = document.createElementNS(ns, 'path');
+  shape.setAttribute('d', path);
+  if (fill) shape.setAttribute('fill', 'currentColor');
+  svg.append(shape);
+  return svg;
+}
+function renderCard(item) {
+  const card = document.createElement('article');
+  card.className = 'photo-card';
+  const frame = document.createElement('div');
+  frame.className = 'photo';
+  const preview = document.createElement('button');
+  preview.type = 'button';
+  preview.className = 'photo-preview';
+  preview.setAttribute('aria-label', `预览 @${safeText(item.username)} 的图片`);
+  preview.addEventListener('click', () => openPostPreview(item));
+  const image = document.createElement('img');
+  image.src = item.url;
+  image.alt = `${safeText(item.username)} 的 Instagram 穿搭图片`;
+  image.loading = 'lazy';
+  const label = document.createElement('span');
+  label.className = 'photo-label';
+  const caption = document.createElement('b');
+  caption.textContent = postText(item);
+  label.append(caption);
+  preview.append(image, label);
+  const select = document.createElement('button');
+  select.type = 'button';
+  const isSelected = state.selected.includes(item.path);
+  select.className = 'select-image' + (isSelected ? ' selected' : '');
+  select.setAttribute('aria-label', isSelected ? `取消选择 @${safeText(item.username)} 的图片` : `选择 @${safeText(item.username)} 的图片`);
+  select.setAttribute('aria-pressed', String(isSelected));
+  select.append(createIcon('m5 12 4 4L19 6'));
+  select.addEventListener('click', () => toggleSelected(item.path));
+  const favorite = document.createElement('button');
+  favorite.type = 'button';
+  const isFavorite = state.favorites.has(item.path);
+  favorite.className = 'favorite-image' + (isFavorite ? ' favorited' : '');
+  favorite.setAttribute('aria-label', isFavorite ? '取消收藏' : '收藏图片');
+  favorite.setAttribute('aria-pressed', String(isFavorite));
+  favorite.append(createIcon('M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z', isFavorite));
+  favorite.addEventListener('click', () => toggleFavorite(item.path));
+  frame.append(preview, select, favorite);
+  const meta = document.createElement('div');
+  meta.className = 'card-meta';
+  const creator = document.createElement('span');
+  creator.className = 'creator';
+  creator.textContent = '@' + (safeText(item.username) || 'unknown');
+  const date = document.createElement('span');
+  date.className = 'card-date';
+  date.textContent = displayDate(item.postedAt);
+  meta.append(creator, date);
+  card.append(frame, meta);
+  return card;
+}
+function renderGallery() {
+  const grid = $('#grid');
+  const items = visibleImages();
+  $('#allCount').textContent = String(state.images.length);
+  $('#selectedCount').textContent = String(state.selected.length);
+  $('#favoriteCount').textContent = String(state.favorites.size);
+  $('#imageCount').textContent = `${state.images.length} 张`;
+  grid.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    const title = document.createElement('strong');
+    const copy = document.createElement('span');
+    if (!state.images.length) {
+      title.textContent = '图片库还是空的';
+      copy.textContent = '检查 Instagram 登录后同步关注账号，或粘贴一条帖子链接导入。';
+    } else if (state.filter === 'favorites') {
+      title.textContent = '还没有收藏图片';
+      copy.textContent = '点图片右上角的心形按钮，把喜欢的搭配留在这里。';
+    } else if (state.filter === 'selected') {
+      title.textContent = '还没有选中的图片';
+      copy.textContent = '点图片左上角的勾选按钮，开始整理一份草稿。';
+    } else {
+      title.textContent = '没有找到匹配图片';
+      copy.textContent = '试试更短的账号名或文案关键词。';
+    }
+    empty.append(title, copy);
+    grid.append(empty);
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  items.forEach(item => fragment.append(renderCard(item)));
+  grid.append(fragment);
+}
+function invalidateDraft(message = '图片选择已变更，请重新生成草稿。') {
+  state.draftReady = false;
+  $('#save').disabled = true;
+  $('#copyCaption').disabled = true;
+  if (state.selected.length) announce($('#draftStatus'), message);
+}
+function toggleSelected(path) {
+  const index = state.selected.indexOf(path);
+  if (index >= 0) state.selected.splice(index, 1);
+  else state.selected.push(path);
+  if (!state.selected.includes(state.cover)) state.cover = state.selected[0] || null;
+  invalidateDraft();
+  renderGallery();
+  renderSelection();
+}
+function toggleFavorite(path) {
+  if (state.favorites.has(path)) state.favorites.delete(path);
+  else state.favorites.add(path);
+  try { localStorage.setItem(storageKey, JSON.stringify([...state.favorites])); } catch {}
+  renderGallery();
+}
+function renderSelection() {
+  const panel = $('#draftPanel');
+  const dock = $('#mobileDock');
+  const paths = state.selected;
+  panel.hidden = !paths.length || state.view !== 'library';
+  dock.hidden = !paths.length || state.view !== 'library';
+  if (panel.hidden) closeDraftMobile(false);
+  $('#draftCount').textContent = `已选 ${paths.length} 张`;
+  $('#dockCount').textContent = `已选 ${paths.length} 张图片`;
+  const container = $('#selectedPhotos');
+  container.replaceChildren();
+  for (const [position, path] of paths.entries()) {
+    const item = state.images.find(entry => entry.path === path);
+    if (!item) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'selected-thumb';
+    button.setAttribute('aria-label', state.cover === path ? `封面图片，${safeText(item.username)}` : `设为封面，${safeText(item.username)}`);
+    button.setAttribute('aria-pressed', String(state.cover === path));
+    const image = document.createElement('img');
+    image.src = item.url;
+    image.alt = '';
+    if (state.cover === path) {
+      const mark = document.createElement('span');
+      mark.className = 'cover-mark';
+      mark.textContent = '封面';
+      button.append(image, mark);
+    } else button.append(image);
+    button.addEventListener('click', () => {
+      state.selected = [path, ...state.selected.filter(value => value !== path)];
+      state.cover = path;
+      renderSelection();
+    });
+    const group = document.createElement('div');
+    group.style.cssText = 'display:flex;flex-direction:column;gap:4px;flex-shrink:0';
+    group.append(button);
+    const controls = document.createElement('div');
+    controls.style.cssText = 'display:flex;justify-content:space-between';
+    for (const [offset, label] of [[-1, '前移'], [1, '后移']]) {
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.className = 'text-link';
+      move.textContent = offset < 0 ? '←' : '→';
+      move.setAttribute('aria-label', `第 ${position + 1} 张图片${label}`);
+      move.disabled = position + offset < 0 || position + offset >= paths.length;
+      move.addEventListener('click', () => {
+        const next = [...state.selected];
+        [next[position], next[position + offset]] = [next[position + offset], next[position]];
+        state.selected = next;
+        state.cover = next[0];
+        renderSelection();
+      });
+      controls.append(move);
+    }
+    group.append(controls);
+    container.append(group);
+  }
+  $('#coverHint').textContent = paths.length ? '点击缩略图设为封面，用箭头调整顺序，按显示顺序保存。' : '点击缩略图可以设置封面。';
+  renderTagList();
+}
+function renderTagList() {
+  const list = $('#tagList');
+  const current = readTags();
+  list.replaceChildren();
+  current.forEach((tag, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag';
+    const text = document.createElement('span');
+    text.textContent = tag.startsWith('#') ? tag : '#' + tag;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove-tag';
+    remove.setAttribute('aria-label', `移除话题 ${text.textContent}`);
+    remove.textContent = '×';
+    remove.addEventListener('click', () => { current.splice(index, 1); writeTags(current); renderTagList(); updateDraftCounts(); });
+    chip.append(text, remove);
+    list.append(chip);
+  });
+  const input = document.createElement('input');
+  input.className = 'tag-entry';
+  input.type = 'text';
+  input.maxLength = 30;
+  input.placeholder = '＋ 添加标签';
+  input.setAttribute('aria-label', '添加话题标签，按回车确认');
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); addTag(input.value, true); }
+  });
+  input.addEventListener('blur', () => { if (input.value.trim()) addTag(input.value, false); });
+  list.append(input);
+}
+function readTags() {
+  try { return JSON.parse($('#tagList').dataset.tags || '[]'); } catch { return []; }
+}
+function writeTags(tags) { $('#tagList').dataset.tags = JSON.stringify(tags); }
+function addTag(value, returnFocus = false) {
+  const cleaned = value.trim().replace(/^#+/, '').replace(/[\s#]+/g, '');
+  if (!cleaned) return;
+  const tags = readTags();
+  if (!tags.some(tag => tag.replace(/^#+/, '') === cleaned)) tags.push('#' + cleaned);
+  writeTags(tags);
+  renderTagList();
+  updateDraftCounts();
+  if (returnFocus) $('#tagList input')?.focus();
+}
+function updateDraftCounts() {
+  const title = $('#draftTitle').value;
+  const body = $('#draftBody').value;
+  $('#titleCount').textContent = `${[...title].length} / 20`;
+  $('#bodyCount').textContent = `${[...body].length} 字`;
+  $('#tagCount').textContent = `${readTags().length} 个`;
+  const hasText = Boolean(title.trim() || body.trim() || readTags().length);
+  $('#save').disabled = !state.selected.length || !hasText;
+  $('#copyCaption').disabled = !hasText;
+}
+function buildCaption() {
+  const title = $('#draftTitle').value.trim();
+  const body = $('#draftBody').value.trim();
+  const tags = readTags().map(tag => tag.startsWith('#') ? tag : '#' + tag).join(' ');
+  return [title, body, tags].filter(Boolean).join('\n\n');
+}
+function parseDraft(value) {
+  const lines = value.trim().split(/\r?\n/);
+  const title = (lines.shift() || '').trim();
+  const remainder = lines.join('\n').trim();
+  const blocks = remainder.split(/\n\s*\n/);
+  let tags = [];
+  let bodyBlocks = blocks;
+  const last = blocks.at(-1) || '';
+  if (/^\s*#[^\s#]+/.test(last)) {
+    tags = last.match(/#[^\s#]+/g) || [];
+    bodyBlocks = blocks.slice(0, -1);
+  }
+  return {title, body: bodyBlocks.join('\n\n').trim(), tags};
+}
+async function generateDraft() {
+  if (!state.selected.length) return announce($('#draftStatus'), '请先选择图片。', true);
+  $('#generate').disabled = true;
+  announce($('#draftStatus'), '正在整理草稿…');
+  try {
+    const result = await api('/api/draft', {paths: state.selected});
+    const parsed = parseDraft(safeText(result.draft));
+    $('#draftTitle').value = parsed.title;
+    $('#draftBody').value = parsed.body;
+    writeTags(parsed.tags);
+    state.draftReady = true;
+    renderTagList();
+    updateDraftCounts();
+    announce($('#draftStatus'), '草稿已生成，可以继续编辑。');
+  } catch (error) { announce($('#draftStatus'), error.message, true); }
+  finally { $('#generate').disabled = false; }
+}
+async function copyText(value) {
+  if (!value.trim()) throw Error('没有可复制的文案');
+  try { await navigator.clipboard.writeText(value); }
+  catch {
+    const temp = document.createElement('textarea');
+    temp.value = value;
+    temp.style.position = 'fixed';
+    temp.style.opacity = '0';
+    document.body.append(temp);
+    temp.select();
+    const copied = document.execCommand('copy');
+    temp.remove();
+    if (!copied) throw Error('复制失败，请手动选择文案复制');
+  }
+}
+async function saveBundle() {
+  const caption = buildCaption();
+  if (!state.selected.length) return announce($('#draftStatus'), '请先选择图片。', true);
+  if (!caption) return announce($('#draftStatus'), '请先填写标题、正文或话题标签。', true);
+  $('#save').disabled = true;
+  announce($('#draftStatus'), '正在保存素材包…');
+  try {
+    const orderedPaths = [state.cover, ...state.selected.filter(path => path !== state.cover)].filter(Boolean);
+    const result = await api('/api/export', {paths: orderedPaths, caption});
+    announce($('#libraryMessage'), result.message || '素材包已保存。');
+    state.selected = [];
+    state.cover = null;
+    $('#draftTitle').value = '';
+    $('#draftBody').value = '';
+    writeTags([]);
+    state.draftReady = false;
+    renderGallery();
+    renderSelection();
+    updateDraftCounts();
+    await loadExports();
+  } catch (error) { announce($('#draftStatus'), error.message, true); updateDraftCounts(); }
+}
+function openPostPreview(item) {
+  const samePost = item.post ? state.images.filter(entry => entry.post === item.post) : [item];
+  activeDialogItems = samePost.length ? samePost : [item];
+  dialogTrigger = document.activeElement;
+  $('#dialogTitle').textContent = `@${safeText(item.username)} 的图片`;
+  $('#dialogCaption').textContent = postText(item);
+  const link = $('#dialogPostLink');
+  if (item.post && /^https:\/\/www\.instagram\.com\/(?:p|reel)\//.test(item.post)) { link.href = item.post; link.hidden = false; }
+  else { link.hidden = true; link.removeAttribute('href'); }
+  const selected = activeDialogItems.find(entry => entry.path === state.cover) || item;
+  $('#dialogMainImage').src = selected.url;
+  $('#dialogMainImage').alt = `@${safeText(selected.username)} 的穿搭图片`;
+  const thumbs = $('#dialogThumbs');
+  thumbs.replaceChildren();
+  activeDialogItems.forEach((entry, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dialog-thumb';
+    button.setAttribute('aria-label', `第 ${index + 1} 张，${state.selected.includes(entry.path) ? '已选择' : '未选择'}`);
+    button.setAttribute('aria-pressed', String(state.selected.includes(entry.path)));
+    const image = document.createElement('img');
+    image.src = entry.url;
+    image.alt = '';
+    button.append(image);
+    if (state.selected.includes(entry.path)) {
+      const mark = document.createElement('span'); mark.className = 'selected-mark'; mark.textContent = '✓'; button.append(mark);
+    }
+    button.addEventListener('click', () => {
+      $('#dialogMainImage').src = entry.url;
+      $('#dialogMainImage').alt = `@${safeText(entry.username)} 的穿搭图片`;
+      if (state.selected.includes(entry.path)) toggleSelected(entry.path);
+      else toggleSelected(entry.path);
+      openPostPreviewRefresh();
+    });
+    thumbs.append(button);
+  });
+  if (!$('#postDialog').open) $('#postDialog').showModal();
+}
+function openPostPreviewRefresh() {
+  const mainImage = $('#dialogMainImage').src;
+  const current = activeDialogItems.find(entry => entry.url === mainImage) || activeDialogItems[0];
+  if (!current) return;
+  $('#dialogTitle').textContent = `@${safeText(current.username)} 的图片`;
+  const thumbs = $('#dialogThumbs');
+  thumbs.replaceChildren();
+  activeDialogItems.forEach((entry, index) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'dialog-thumb';
+    const isSelected = state.selected.includes(entry.path);
+    button.setAttribute('aria-label', `第 ${index + 1} 张，${isSelected ? '已选择' : '未选择'}`);
+    button.setAttribute('aria-pressed', String(isSelected));
+    const image = document.createElement('img'); image.src = entry.url; image.alt = ''; button.append(image);
+    if (isSelected) { const mark = document.createElement('span'); mark.className = 'selected-mark'; mark.textContent = '✓'; button.append(mark); }
+    button.addEventListener('click', () => {
+      $('#dialogMainImage').src = entry.url;
+      $('#dialogMainImage').alt = `@${safeText(entry.username)} 的穿搭图片`;
+      toggleSelected(entry.path);
+      openPostPreviewRefresh();
+    });
+    thumbs.append(button);
+  });
+}
+function closeDialog() { if ($('#postDialog').open) $('#postDialog').close(); }
+$('#postDialog').addEventListener('close', () => { if (dialogTrigger?.isConnected) dialogTrigger.focus(); else $('#search').focus(); });
+$('#closeDialog').addEventListener('click', closeDialog);
+$('#postDialog').addEventListener('click', event => { if (event.target === $('#postDialog')) closeDialog(); });
+async function loadImages() {
+  try {
+    const result = await api('/api/images');
+    state.images = Array.isArray(result.images) ? result.images : [];
+    state.selected = state.selected.filter(path => state.images.some(item => item.path === path));
+    state.favorites = new Set([...state.favorites].filter(path => state.images.some(item => item.path === path)));
+    renderGallery();
+    renderSelection();
+    updateDraftCounts();
+  } catch (error) {
+    $('#grid').replaceChildren();
+    const empty = document.createElement('div'); empty.className = 'empty';
+    const title = document.createElement('strong'); title.textContent = '本地服务暂时无法读取图片';
+    const copy = document.createElement('span'); copy.textContent = error.message;
+    empty.append(title, copy); $('#grid').append(empty);
+  }
+}
+function setView(name) {
+  state.view = name;
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const active = button.dataset.view === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('#libraryView').hidden = name !== 'library';
+  $('#exportsView').hidden = name !== 'exports';
+  $('#syncView').hidden = name !== 'sync';
+  $('.welcome').hidden = name !== 'library';
+  $('#importForm').classList.remove('open');
+  $('#showImport').setAttribute('aria-expanded', 'false');
+  $('#importStatus').textContent = '';
+  renderSelection();
+  if (name === 'exports') loadExports();
+  if (name === 'sync') updateSyncRecord();
+  window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+async function loadExports() {
+  const grid = $('#exportGrid');
+  try {
+    const result = await api('/api/exports');
+    state.exports = Array.isArray(result.exports) ? result.exports : [];
+    $('#exportCount').textContent = state.exports.length ? ` ${state.exports.length}` : '';
+    grid.replaceChildren();
+    if (!state.exports.length) {
+      const empty = document.createElement('div'); empty.className = 'empty';
+      const title = document.createElement('strong'); title.textContent = '还没有保存的草稿包';
+      const copy = document.createElement('span'); copy.textContent = '在灵感库选图并保存后，素材包会出现在这里。';
+      empty.append(title, copy); grid.append(empty); return;
+    }
+    for (const bundle of state.exports) {
+      const card = document.createElement('article'); card.className = 'export-card';
+      const photos = document.createElement('div'); photos.className = 'export-photos';
+      for (const photo of bundle.images || []) { const image = document.createElement('img'); image.src = photo.url; image.alt = ''; image.loading = 'lazy'; photos.append(image); }
+      const title = document.createElement('h3'); title.className = 'export-title'; title.textContent = safeText(bundle.title) || '未命名草稿';
+      const meta = document.createElement('div'); meta.className = 'export-meta'; meta.textContent = `${safeText(bundle.savedAt)} · ${bundle.imageCount || 0} 张图片 · inspic/${safeText(bundle.folder)}`;
+      const caption = document.createElement('p'); caption.className = 'export-caption'; caption.textContent = safeText(bundle.caption);
+      const actions = document.createElement('div'); actions.className = 'export-actions';
+      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn'; copy.textContent = '复制文案';
+      copy.addEventListener('click', async () => { try { await copyText(safeText(bundle.caption)); copy.textContent = '已复制'; setTimeout(() => copy.textContent = '复制文案', 1600); } catch (error) { announce($('#syncMessage'), error.message, true); announce($('#libraryMessage'), error.message, true); } });
+      const folder = document.createElement('span'); folder.className = 'saved-label'; folder.textContent = '已保存到本机'; folder.setAttribute('aria-label', `素材包已保存到 inspic/${safeText(bundle.folder)}`);
+      actions.append(copy, folder); card.append(photos, title, meta, caption, actions); grid.append(card);
+    }
+  } catch (error) {
+    grid.replaceChildren(); const empty = document.createElement('div'); empty.className = 'empty';
+    const title = document.createElement('strong'); title.textContent = '无法读取已保存的草稿包';
+    const copy = document.createElement('span'); copy.textContent = error.message;
+    empty.append(title, copy); grid.append(empty);
+  }
+}
+function syncMessage(job) {
+  if (job.running) return `正在读取 @${safeText(job.current || '账号')} · 已处理 ${Math.max(0,(job.total||0)-(job.pending||[]).length)}/${job.total||0} 个账号，保存 ${job.images||0} 张图片。`;
+  if (job.message) return safeText(job.message);
+  return '尚无同步记录。检查 Instagram 登录后即可开始同步。';
+}
+function updateSyncRecord() {
+  const job = state.job || {};
+  $('#syncSummary').textContent = syncMessage(job);
+  $('#syncAccounts').textContent = job.total ? `${Math.max(0,job.total-(job.pending||[]).length)} / ${job.total}` : '—';
+  $('#syncImages').textContent = String(job.images ?? '—');
+  $('#syncPending').textContent = String((job.pending || []).length);
+  $('#syncRecordTitle').textContent = job.target ? `同步任务 · ${displayDate(job.target)}` : '最近一次同步';
+  const failures = Object.entries(job.failed || {});
+  const list = $('#failureList');
+  list.replaceChildren();
+  list.hidden = !failures.length;
+  failures.forEach(([account, message]) => { const item = document.createElement('li'); item.textContent = `@${account} · ${safeText(message)}`; list.append(item); });
+  $('#syncAgain').textContent = job.pending?.length && !job.running ? '继续未完成账号' : '开始同步';
+  $('#syncAgain').disabled = Boolean(job.running);
+}
 async function readSyncStatus() {
   clearTimeout(syncTimer);
   try {
     const job = await api('/api/sync');
-    const remaining = job.pending?.length ?? 0;
-    $('#sync').disabled = job.running;
-    $('#sync').textContent = remaining && !job.running ? '继续同步' : '同步关注账号';
-    if (job.running && job.total) {
-      const current = job.current ? ' · 正在读取 @' + job.current : '';
-      syncStatus.textContent = '已处理 ' + (job.total - remaining) + '/' + job.total +
-        ' 个账号 · 已保存 ' + job.images + ' 张图片' + current;
+    state.job = job;
+    const running = Boolean(job.running);
+    $('#sync').disabled = running;
+    $('#syncLabel').textContent = running ? '正在同步…' : job.pending?.length ? '继续未完成账号' : '同步关注账号';
+    const pending = (job.pending || []).length;
+    $('#pendingCount').textContent = String(pending);
+    if (running) {
+      $('#statusTitle').textContent = '正在同步 Instagram';
+      $('#statusCopy').textContent = syncMessage(job);
     } else if (job.message) {
-      syncStatus.textContent = job.message;
+      $('#statusTitle').textContent = job.failed && Object.keys(job.failed).length ? '同步已完成，部分账号待重试' : '同步状态';
+      $('#statusCopy').textContent = safeText(job.message);
+    } else {
+      $('#statusTitle').textContent = '等待检查 Instagram 登录';
+      $('#statusCopy').textContent = `${state.images.length} 张图片保存在本机。同步进度会显示在这里。`;
     }
-    const failures = Object.entries(job.failed ?? {});
-    $('#syncFailures').hidden = !failures.length;
-    $('#failureList').replaceChildren(...failures.map(([account, error]) => {
-      const li = document.createElement('li');
-      li.textContent = '@' + account + ' · ' + error;
-      return li;
-    }));
-    if (wasRunning && !job.running) await load();
-    wasRunning = job.running;
-    syncTimer = setTimeout(readSyncStatus, job.running ? 2500 : 8000);
+    updateSyncRecord();
+    if (wasRunning && !running) await loadImages();
+    wasRunning = running;
+    syncTimer = setTimeout(readSyncStatus, running ? 2500 : 10000);
   } catch (error) {
-    syncStatus.textContent = error.message;
-    syncTimer = setTimeout(readSyncStatus, 8000);
+    $('#statusTitle').textContent = '同步状态暂不可用';
+    $('#statusCopy').textContent = error.message;
+    syncTimer = setTimeout(readSyncStatus, 10000);
   }
 }
-$('#sync').onclick = async () => {
+async function startSync() {
   $('#sync').disabled = true;
   try {
     const result = await api('/api/sync', {});
-    syncStatus.textContent = result.message;
+    announce($('#syncMessage'), result.message || '同步已启动。');
     wasRunning = true;
     await readSyncStatus();
-  } catch (error) {
-    syncStatus.textContent = error.message;
-    $('#sync').disabled = false;
-  }
-};
-$('#login').onclick = async () => {
+  } catch (error) { $('#sync').disabled = false; announce($('#syncMessage'), error.message, true); announce($('#libraryMessage'), error.message, true); }
+}
+async function checkLogin() {
+  const button = $('#login');
+  button.disabled = true;
+  button.textContent = '正在检查…';
   try {
-    $('#importStatus').textContent = (await api('/api/login', {})).message;
+    const result = await api('/api/login', {});
+    $('#connectionDot').className = 'dot ok';
+    button.textContent = 'Instagram 已连接';
+    announce($('#importStatus'), result.message || 'Instagram 浏览器已登录。');
   } catch (error) {
-    $('#importStatus').textContent = error.message;
-  }
-};
-$('#refreshFollowing').onclick = async () => {
-  $('#refreshFollowing').disabled = true;
-  $('#importStatus').textContent = '正在读取关注列表…';
+    $('#connectionDot').className = 'dot error';
+    button.textContent = '需要检查登录';
+    announce($('#importStatus'), error.message, true);
+  } finally { button.disabled = false; }
+}
+async function updateFollowing() {
+  const buttons = [$('#refreshFollowing'), $('#refreshFollowingPage')].filter(Boolean);
+  buttons.forEach(button => { button.disabled = true; button.textContent = '正在更新…'; });
+  announce($('#syncMessage'), '正在从 Instagram 更新关注列表…');
+  announce($('#libraryMessage'), '正在从 Instagram 更新关注列表…');
   try {
-    $('#importStatus').textContent = (await api('/api/accounts/refresh', {})).message;
-  } catch (error) {
-    $('#importStatus').textContent = error.message;
-  } finally {
-    $('#refreshFollowing').disabled = false;
-  }
-};
-$('#importForm').onsubmit = async event => {
+    const result = await api('/api/accounts/refresh', {});
+    announce($('#syncMessage'), result.message || '关注列表已更新。');
+    announce($('#libraryMessage'), result.message || '关注列表已更新。');
+  } catch (error) { announce($('#syncMessage'), error.message, true); announce($('#libraryMessage'), error.message, true); }
+  finally { buttons.forEach(button => { button.disabled = false; button.textContent = '更新关注列表'; }); }
+}
+$('#showImport').addEventListener('click', () => { const open = !$('#importForm').classList.contains('open'); $('#importForm').classList.toggle('open', open); $('#showImport').setAttribute('aria-expanded', String(open)); if (open) $('#postUrl').focus(); });
+$('#hideImport').addEventListener('click', () => { $('#importForm').classList.remove('open'); $('#showImport').setAttribute('aria-expanded', 'false'); $('#showImport').focus(); });
+$('#importForm').addEventListener('submit', async event => {
   event.preventDefault();
   const field = $('#postUrl');
   $('#importPost').disabled = true;
-  $('#importStatus').textContent = '正在导入…';
+  announce($('#importStatus'), '正在导入图片…');
   try {
-    const result = await api('/api/import', {url: field.value});
-    $('#importStatus').textContent = result.message;
+    const result = await api('/api/import', {url:field.value});
+    announce($('#importStatus'), result.message || '图片已导入。');
     field.value = '';
-    await load();
-  } catch (error) {
-    $('#importStatus').textContent = error.message;
-  } finally {
-    $('#importPost').disabled = false;
-  }
-};
-readSyncStatus();
-$('#selectAll').onclick=()=>{$('#save').disabled=true;images.forEach(x=>picked.add(x.path));$('#panel').classList.add('open');load()};$('#close').onclick=()=>$('#panel').classList.remove('open');$('#generate').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{say('正在整理文案…');const d=await api('/api/draft',{paths:[...picked]});$('#caption').value=d.draft;$('#save').disabled=false;say('草稿已生成，可编辑后保存。')}catch(e){say(e.message,true)}};$('#save').onclick=async()=>{if(!picked.size)return say('请先选择图片',true);try{const saved=await api('/api/export',{paths:[...picked],caption:$('#caption').value});say(saved.message);picked.clear();$('#save').disabled=true;await load()}catch(e){say(e.message,true)}};load();
-</script></body></html>
+    await loadImages();
+  } catch (error) { announce($('#importStatus'), error.message, true); }
+  finally { $('#importPost').disabled = false; }
+});
+$('#sync').addEventListener('click', startSync);
+$('#syncAgain').addEventListener('click', startSync);
+$('#login').addEventListener('click', checkLogin);
+$('#refreshFollowing').addEventListener('click', updateFollowing);
+$('#refreshFollowingPage').addEventListener('click', updateFollowing);
+$('#generate').addEventListener('click', generateDraft);
+$('#copyCaption').addEventListener('click', async () => { try { await copyText(buildCaption()); announce($('#draftStatus'), '文案已复制。'); } catch (error) { announce($('#draftStatus'), error.message, true); } });
+$('#save').addEventListener('click', saveBundle);
+function openDraftMobile() {
+  $('#draftPanel').classList.add('mobile-open');
+  document.body.classList.add('body-draft-open');
+  $('#openDraftMobile').setAttribute('aria-expanded', 'true');
+  $('#draftTitle').focus({preventScroll:true});
+}
+function closeDraftMobile(restoreFocus = true) {
+  $('#draftPanel').classList.remove('mobile-open');
+  document.body.classList.remove('body-draft-open');
+  $('#openDraftMobile').setAttribute('aria-expanded', 'false');
+  if (restoreFocus && window.matchMedia('(max-width: 560px)').matches) $('#openDraftMobile').focus();
+}
+$('#openDraftMobile').addEventListener('click', openDraftMobile);
+$('#closeDraftMobile').addEventListener('click', () => closeDraftMobile());
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#draftPanel').classList.contains('mobile-open')) closeDraftMobile(); });
+$('#draftTitle').addEventListener('input', updateDraftCounts);
+$('#draftBody').addEventListener('input', updateDraftCounts);
+$('#search').addEventListener('input', renderGallery);
+$('#sort').addEventListener('change', renderGallery);
+document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => {
+  state.filter = button.dataset.filter;
+  document.querySelectorAll('[data-filter]').forEach(item => { const active=item===button; item.classList.toggle('active',active); item.setAttribute('aria-pressed',String(active)); });
+  renderGallery();
+}));
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
+loadImages().then(readSyncStatus);
+</script>
+</body>
+</html>
