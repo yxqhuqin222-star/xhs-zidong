@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "scripts": {"sync": "python3 browser_sync.py sync", "login": "python3 browser_sync.py status"},
-  "dependencies": {"playwright": "^1.57.0"}
+  "dependencies": {"playwright": "^1.66.1"}
 }
